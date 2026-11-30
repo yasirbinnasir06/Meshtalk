@@ -1,0 +1,52 @@
+name: Build MeshTalk APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: MeshTalk
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          build-root-directory: MeshTalk
+
+      - name: Run domain unit tests (crypto, packet format, pairing)
+        run: |
+          chmod +x gradlew
+          ./gradlew :domain:test --stacktrace
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Keep APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MeshTalk-debug-apk
+          path: MeshTalk/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish APK to a public download link (Release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest-debug --yes --cleanup-tag || true
+          gh release create latest-debug app/build/outputs/apk/debug/app-debug.apk \
+            --title "MeshTalk latest debug build" \
+            --notes "Debug build for testing. Phase 2: BLE messaging, E2E encryption, relay. Not yet verified on real devices." \
+            --prerelease
